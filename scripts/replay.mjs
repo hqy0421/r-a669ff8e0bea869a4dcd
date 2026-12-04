@@ -33,6 +33,6 @@ await session.submit({ kind: "receive", value: {
 const opened = (await openWorkbook(storage, sampleWorkbook)).snapshot();
 const latest = inspectTransfer(opened.transfers.at(-1), opened.objects[0], opened.observations, opened.readings, opened.notes, Date.now());
 assert.equal(latest.rows[0].comparison.kind, "stable");
-assert.equal(latest.rows[0].departureId, "obs-11");
-assert.equal(latest.rows[0].arrivalId, "obs-13");
+assert.equal(latest.rows[0].departureId, "obs-13");
+assert.equal(latest.rows[0].arrivalId, "obs-15");
 console.log("Reopened receipt", latest.rows[0]);

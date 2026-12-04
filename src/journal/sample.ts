@@ -77,7 +77,7 @@ export function sampleWorkbook(): Workbook {
   const inbound = receive(outbound, OBJECTS[0], observations, sampleTime + hour * 6, "North gallery");
   return {
     version: 1,
-    nextId: 11,
+    nextId: 13,
     objects: OBJECTS.map(object => ({ ...object, anchors: object.anchors.map(anchor => ({ ...anchor })) })),
     observations,
     transfers: [inbound],
@@ -85,6 +85,28 @@ export function sampleWorkbook(): Workbook {
       { id: "reading-7", objectId: "vessel", at: sampleTime + hour * 2, celsius: 20, humidity: 52, location: "Study store" },
       { id: "reading-8", objectId: "vessel", at: sampleTime + hour * 4, celsius: 22, humidity: 68, location: "Loading bay" },
       { id: "reading-9", objectId: "vessel", at: sampleTime + hour * 7, celsius: 21, humidity: 50, location: "North gallery" },
+    ],
+    // Two corrections for the same hand-copied Loading bay sampling arrived in
+    // separate sensor-return batches. Neither is verified yet, so both stay
+    // queryable and the original 68% RH remains the effective reading. The
+    // later slip also writes a new location; that never moves the sampling.
+    corrections: [
+      {
+        id: "correction-11", objectId: "vessel", readingId: "reading-8",
+        celsius: 22, humidity: 64, location: "Loading bay",
+        batch: "Return batch B-07 · logger CF-S07", arrivedAt: sampleTime + hour * 26,
+        submittedBy: "Hand-copy desk",
+        note: "The paper log transposed a digit; rechecked against the returned logger.",
+        status: "pending",
+      },
+      {
+        id: "correction-12", objectId: "vessel", readingId: "reading-8",
+        celsius: 22, humidity: 72, location: "North gallery",
+        batch: "Return batch B-09 · logger CF-S07", arrivedAt: sampleTime + hour * 30,
+        submittedBy: "Intake technician",
+        note: "Batch export from the offline sensor; the bay door stood open during the stop.",
+        status: "pending",
+      },
     ],
     notes: [
       { id: "note-10", objectId: "vessel", at: sampleTime + hour * 5, text: "Arrival photo was taken through the packing aperture." },

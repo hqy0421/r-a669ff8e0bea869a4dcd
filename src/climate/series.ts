@@ -1,5 +1,7 @@
 import { conditionLimits, excursions } from "./conditions.ts";
 import type { Explanation, Reading } from "./conditions.ts";
+import { effectiveReadings } from "./corrections.ts";
+import type { ReadingCorrection } from "./corrections.ts";
 import type { ObjectRecord } from "../assessment/evidence.ts";
 
 type SeriesFilter = { from?: number; through?: number; location?: string; outsideOnly?: boolean };
@@ -28,7 +30,7 @@ function stats(values: readonly number[]): Statistics {
 }
 
 export function environmentalSeries(object: ObjectRecord, readings: readonly Reading[],
-  notes: readonly Explanation[], filter: SeriesFilter = {}) {
+  notes: readonly Explanation[], filter: SeriesFilter = {}, corrections?: readonly ReadingCorrection[]) {
   if (filter.from !== undefined && !Number.isFinite(filter.from) || filter.through !== undefined && !Number.isFinite(filter.through)) {
     throw new Error("Enter valid timestamps for the period.");
   }
@@ -37,7 +39,10 @@ export function environmentalSeries(object: ObjectRecord, readings: readonly Rea
   }
   const inPeriod = (at: number) => (filter.from === undefined || at >= filter.from)
     && (filter.through === undefined || at <= filter.through);
-  const eligible = readings.filter((row) => row.objectId === object.id && inPeriod(row.at))
+  // The environment list reports the same effective readings as the transfer
+  // window; originals remain available on the workbook and correction views.
+  const resolved = effectiveReadings(readings, corrections);
+  const eligible = resolved.filter((row) => row.objectId === object.id && inPeriod(row.at))
     .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
   const locations = new Map<string, StudyRow[]>();
   const rows: StudyRow[] = [];

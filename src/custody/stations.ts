@@ -1,5 +1,7 @@
 import { conditionLimits, excursions } from "../climate/conditions.ts";
 import type { Reading, Explanation } from "../climate/conditions.ts";
+import { effectiveReadings } from "../climate/corrections.ts";
+import type { ReadingCorrection } from "../climate/corrections.ts";
 import type { ObjectRecord } from "../assessment/evidence.ts";
 import type { Transfer } from "./transfer.ts";
 
@@ -13,11 +15,12 @@ type Station = {
 };
 
 export function transferStations(transfer: Transfer, object: ObjectRecord, readings: readonly Reading[],
-  notes: readonly Explanation[], now: number) {
+  notes: readonly Explanation[], now: number, corrections?: readonly ReadingCorrection[]) {
   if (transfer.objectId !== object.id) throw new Error("The selected transfer belongs to another object.");
   const first = transfer.out.at;
   const last = transfer.in?.at ?? Math.max(now, first);
-  const related = readings.filter((item) => item.objectId === object.id && item.at >= first && item.at <= last)
+  const related = effectiveReadings(readings, corrections)
+    .filter((item) => item.objectId === object.id && item.at >= first && item.at <= last)
     .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id, "en", { numeric: true }));
   const stations = new Map<string, Station>();
   for (const point of [transfer.out, transfer.in]) {

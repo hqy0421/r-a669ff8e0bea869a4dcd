@@ -2,6 +2,7 @@ import { compare, evidenceAt } from "../assessment/evidence.ts";
 import type { ObjectRecord, Observation } from "../assessment/evidence.ts";
 import { conditionsBetween } from "../climate/conditions.ts";
 import type { Explanation, Reading } from "../climate/conditions.ts";
+import type { ReadingCorrection } from "../climate/corrections.ts";
 
 export type EvidenceRef = { anchorId: string; observationId: string | null };
 export type Checkpoint = { at: number; place: string; evidence: EvidenceRef[] };
@@ -39,6 +40,7 @@ export function receive(
 export function inspectTransfer(
   transfer: Transfer, object: ObjectRecord, observations: readonly Observation[],
   readings: readonly Reading[], notes: readonly Explanation[], now: number,
+  corrections?: readonly ReadingCorrection[],
 ) {
   if (transfer.objectId !== object.id) throw new Error("The transfer belongs to another object.");
   const byId = new Map(observations.filter(item => item.objectId === object.id).map(item => [item.id, item]));
@@ -56,6 +58,6 @@ export function inspectTransfer(
   });
   return {
     rows,
-    climate: conditionsBetween(object.material, object.id, readings, notes, transfer.out.at, transfer.in?.at ?? now),
+    climate: conditionsBetween(object.material, object.id, readings, notes, transfer.out.at, transfer.in?.at ?? now, corrections),
   };
 }

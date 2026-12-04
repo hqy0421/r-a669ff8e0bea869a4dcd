@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import type { ObjectRecord } from "../assessment/evidence.ts";
 import { conditionLimits, excursions } from "../climate/conditions.ts";
+import { approvedCorrection } from "../climate/corrections.ts";
 import type { Command, Session, Workbook } from "../journal/workbook.ts";
 import { Action, Entry, Panel, errorText, parseTime, timeLabel, ui } from "./design.tsx";
 
@@ -37,6 +38,22 @@ export function Conditions({ object, book, session }: { object: ObjectRecord; bo
 
   const readings = book.readings.filter(item => item.objectId === object.id).sort((a, b) => b.at - a.at);
   const notes = book.notes.filter(item => item.objectId === object.id).sort((a, b) => b.at - a.at);
+  const corrections = book.corrections ?? [];
+  const adoptedByReading = useMemo(() => {
+    const map = new Map<string, NonNullable<ReturnType<typeof approvedCorrection>>>();
+    for (const reading of book.readings) {
+      const adopted = approvedCorrection(corrections, reading.id);
+      if (adopted) map.set(reading.id, adopted);
+    }
+    return map;
+  }, [book.readings, corrections]);
+  const pendingCountByReading = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const correction of corrections) {
+      if (correction.status === "pending") counts.set(correction.readingId, (counts.get(correction.readingId) ?? 0) + 1);
+    }
+    return counts;
+  }, [corrections]);
   return (
     <View style={ui.stack}>
       <Text style={ui.title}>Conditions and explanations</Text>
@@ -55,10 +72,23 @@ export function Conditions({ object, book, session }: { object: ObjectRecord; bo
         {readings.length === 0 && <Text style={ui.muted}>No readings recorded.</Text>}
         {readings.map(item => {
           const flags = excursions(object.material, item);
+          const adopted = adoptedByReading.get(item.id);
+          const pending = pendingCountByReading.get(item.id) ?? 0;
+          const corrected = Boolean(adopted && (adopted.celsius !== item.celsius || adopted.humidity !== item.humidity));
           return (
             <View key={item.id} style={flags.length ? ui.warn : ui.standout}>
-              <Text style={ui.body}>{item.location} · {item.celsius} °C / {item.humidity}% RH</Text>
-              <Text style={ui.muted}>{timeLabel(item.at)}{flags.length ? ` · Outside limits: ${flags.join(", ")}` : ""}</Text>
+              <Text style={ui.body}>Original hand copy · {item.location} · {item.celsius} °C / {item.humidity}% RH</Text>
+              <Text style={ui.muted}>{item.id} · {timeLabel(item.at)}{flags.length ? ` · Outside limits: ${flags.join(", ")}` : ""}</Text>
+              {adopted && <Text style={ui.body}>
+                Effective reading · {adopted.celsius} °C / {adopted.humidity}% RH · adopted {adopted.id}
+                {adopted.decidedBy ? ` by ${adopted.decidedBy}` : ""}
+              </Text>}
+              {corrected && adopted && <Text style={ui.muted}>
+                Correction keeps the original sampling time, place and object; the slip location “{adopted.location ?? "not given"}” is provenance only.
+              </Text>}
+              {pending > 0 && <Text style={ui.muted}>
+                {pending} correction{pending > 1 ? "s" : ""} awaiting verification · original stays effective until one is approved
+              </Text>}
             </View>
           );
         })}

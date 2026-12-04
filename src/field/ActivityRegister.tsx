@@ -10,12 +10,13 @@ import { Action, Entry, Panel, timeLabel, ui } from "./design.tsx";
 
 const options: { id: ActivityType | "all"; label: string }[] = [
   { id: "all", label: "All activity" }, { id: "photo", label: "Photos" },
-  { id: "reading", label: "Readings" }, { id: "note", label: "Explanations" },
+  { id: "reading", label: "Readings" }, { id: "correction", label: "Corrections" },
+  { id: "note", label: "Explanations" },
   { id: "dispatch", label: "Dispatches" }, { id: "receive", label: "Receipts" },
   { id: "round", label: "Rounds" }, { id: "care", label: "Care actions" },
 ];
 const labels: Record<ActivityType, string> = {
-  photo: "Photograph", reading: "Condition reading", note: "Explanation", dispatch: "Dispatch", receive: "Receipt", round: "Inspection round", care: "Care action",
+  photo: "Photograph", reading: "Condition reading", correction: "Reading correction", note: "Explanation", dispatch: "Dispatch", receive: "Receipt", round: "Inspection round", care: "Care action",
 };
 
 export function ActivityRegister({ object, book }: { object: ObjectRecord; book: Workbook }) {

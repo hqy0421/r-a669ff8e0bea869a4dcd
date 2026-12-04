@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import type { ObjectRecord } from "../assessment/evidence.ts";
 import { environmentalSeries } from "../climate/series.ts";
+import { approvedCorrection } from "../climate/corrections.ts";
 import type { Workbook } from "../journal/workbook.ts";
 import { Action, Entry, Panel, errorText, parseTime, timeLabel, ui } from "./design.tsx";
 
@@ -16,7 +17,24 @@ export function ClimateStudy({ object, book }: { object: ObjectRecord; book: Wor
   const [error, setError] = useState("");
   const [limit, setLimit] = useState(10);
   const report = useMemo(() => environmentalSeries(object, book.readings, book.notes,
-    { ...filter, location: site || undefined, outsideOnly: outside }), [book.notes, book.readings, filter, object, outside, site]);
+    { ...filter, location: site || undefined, outsideOnly: outside }, book.corrections),
+    [book.corrections, book.notes, book.readings, filter, object, outside, site]);
+  const originalById = useMemo(() => new Map(book.readings.map((reading) => [reading.id, reading])), [book.readings]);
+  const adoptedByReading = useMemo(() => {
+    const map = new Map<string, NonNullable<ReturnType<typeof approvedCorrection>>>();
+    for (const reading of book.readings) {
+      const adopted = approvedCorrection(book.corrections ?? [], reading.id);
+      if (adopted) map.set(reading.id, adopted);
+    }
+    return map;
+  }, [book.corrections, book.readings]);
+  const pendingCountByReading = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const correction of book.corrections ?? []) {
+      if (correction.status === "pending") counts.set(correction.readingId, (counts.get(correction.readingId) ?? 0) + 1);
+    }
+    return counts;
+  }, [book.corrections]);
 
   function apply() {
     try {
@@ -76,16 +94,31 @@ export function ClimateStudy({ object, book }: { object: ObjectRecord; book: Wor
     <Panel title={site ? `Readings at ${site}` : "Readings at all locations"}>
       <Action text="Outside material limits only" selected={outside} onPress={() => { setOutside(!outside); setLimit(10); }} />
       <Text style={ui.muted}>Showing {Math.min(limit, report.selected)} of {report.selected}</Text>
-      {report.readings.slice(0, limit).map((row) => <View key={row.reading.id} style={row.concerns.length > 0 ? ui.warn : ui.standout}>
-        <Text style={ui.body}>
-          {row.reading.location} · {row.reading.celsius} °C · {row.reading.humidity}% RH
-        </Text>
-        <Text style={ui.muted}>{row.reading.id} · {timeLabel(row.reading.at)}</Text>
-        {row.minutesSincePrior !== null && <Text style={ui.muted}>
-          {row.minutesSincePrior.toFixed(1)} min since the previous reading at this location
-        </Text>}
-        {row.concerns.length > 0 && <Text style={ui.error}>{row.concerns.join(" and ")}</Text>}
-      </View>)}
+      {report.readings.slice(0, limit).map((row) => {
+        const adopted = adoptedByReading.get(row.reading.id);
+        const original = originalById.get(row.reading.id);
+        const pending = pendingCountByReading.get(row.reading.id) ?? 0;
+        const corrected = Boolean(adopted && original
+          && (original.celsius !== row.reading.celsius || original.humidity !== row.reading.humidity));
+        return <View key={row.reading.id} style={row.concerns.length > 0 ? ui.warn : ui.standout}>
+          <Text style={ui.body}>
+            {row.reading.location} · {row.reading.celsius} °C · {row.reading.humidity}% RH
+            {adopted ? " · effective" : ""}
+          </Text>
+          <Text style={ui.muted}>{row.reading.id} · {timeLabel(row.reading.at)}</Text>
+          {corrected && adopted && original && <Text style={ui.muted}>
+            Original hand copy {original.celsius} °C / {original.humidity}% RH · adopted correction {adopted.id}
+            {adopted.decidedBy ? ` by ${adopted.decidedBy}` : ""}
+          </Text>}
+          {pending > 0 && <Text style={ui.muted}>
+            {pending} correction{pending > 1 ? "s" : ""} still awaiting verification — not yet effective
+          </Text>}
+          {row.minutesSincePrior !== null && <Text style={ui.muted}>
+            {row.minutesSincePrior.toFixed(1)} min since the previous reading at this location
+          </Text>}
+          {row.concerns.length > 0 && <Text style={ui.error}>{row.concerns.join(" and ")}</Text>}
+        </View>;
+      })}
       {limit < report.selected && <Action text="Show more readings" onPress={() => setLimit(limit + 10)} />}
     </Panel>
     <Panel title="Condition explanations">

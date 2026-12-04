@@ -3,6 +3,7 @@ import { Text, View } from "react-native";
 import type { ObjectRecord } from "../assessment/evidence.ts";
 import { transferStations } from "../custody/stations.ts";
 import { excursions } from "../climate/conditions.ts";
+import { approvedCorrection } from "../climate/corrections.ts";
 import type { Workbook } from "../journal/workbook.ts";
 import { Action, Panel, timeLabel, ui } from "./design.tsx";
 
@@ -14,8 +15,17 @@ export function JourneyView({ object, book }: { object: ObjectRecord; book: Work
   const [flaggedOnly, setFlagged] = useState(false);
   const [limit, setLimit] = useState(12);
   const item = journeys.find((row) => row.id === choice) ?? journeys[0];
-  const derived = item && transferStations(item, object, book.readings, book.notes, Date.now());
+  const derived = item && transferStations(item, object, book.readings, book.notes, Date.now(), book.corrections);
   const selected = derived?.points.find((row) => row.label === site);
+  const originalById = useMemo(() => new Map(book.readings.map((reading) => [reading.id, reading])), [book.readings]);
+  const adoptedById = useMemo(() => {
+    const map = new Map<string, NonNullable<ReturnType<typeof approvedCorrection>>>();
+    for (const reading of book.readings) {
+      const adopted = approvedCorrection(book.corrections ?? [], reading.id);
+      if (adopted) map.set(reading.id, adopted);
+    }
+    return map;
+  }, [book.corrections, book.readings]);
 
   return <View style={ui.stack}>
     <Text style={ui.title}>Journey conditions</Text>
@@ -44,12 +54,20 @@ export function JourneyView({ object, book }: { object: ObjectRecord; book: Work
     </Panel>}
     {selected && <Panel title={selected.label}>
       <Action text="Outside limits only" selected={flaggedOnly} onPress={() => { setFlagged(!flaggedOnly); setLimit(12); }} />
-      {(!flaggedOnly ? selected.readings : selected.outside).slice(0, limit).map((row) =>
-        <View key={row.id} style={ui.stack}>
-          <Text style={ui.body}>{row.celsius} °C · {row.humidity}% RH</Text>
-          <Text style={ui.muted}>{row.id} · {timeLabel(row.at)}</Text>
+      {(!flaggedOnly ? selected.readings : selected.outside).slice(0, limit).map((row) => {
+        const adopted = adoptedById.get(row.id);
+        const original = originalById.get(row.id);
+        const corrected = Boolean(adopted && original
+          && (original.celsius !== row.celsius || original.humidity !== row.humidity));
+        return <View key={row.id} style={ui.stack}>
+          <Text style={ui.body}>{row.celsius} °C · {row.humidity}% RH{adopted ? " · effective" : ""}</Text>
+          <Text style={ui.muted}>{row.id} · {timeLabel(row.at)} · {row.location}</Text>
+          {corrected && adopted && original && <Text style={ui.muted}>
+            Original {original.celsius} °C / {original.humidity}% RH · adopted {adopted.id}
+          </Text>}
           <Text style={ui.muted}>{excursions(object.material, row).join(" and ") || "Inside limits"}</Text>
-        </View>)}
+        </View>;
+      })}
       {(flaggedOnly ? selected.outside : selected.readings).length > limit &&
         <Action text="Show more station readings" onPress={() => setLimit(limit + 12)} />}
     </Panel>}

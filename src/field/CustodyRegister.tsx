@@ -23,11 +23,11 @@ export function CustodyRegister({ object, book }: { object: ObjectRecord; book: 
   }
   const result = useMemo(() => transferInventory({
     object, transfers: book.transfers, observations: book.observations, readings: book.readings,
-    notes: book.notes, now,
+    notes: book.notes, now, corrections: book.corrections,
   }, { state: status === "all" ? undefined : status, text, attentionOnly: notes }),
-    [book.notes, book.observations, book.readings, book.transfers, notes, now, object, status, text]);
+    [book.corrections, book.notes, book.observations, book.readings, book.transfers, notes, now, object, status, text]);
   const row = result.rows.find((item) => item.transfer.id === focus);
-  const document = row ? inspectionDocument(object, row.transfer, book.observations, book.readings, book.notes, now) : null;
+  const document = row ? inspectionDocument(object, row.transfer, book.observations, book.readings, book.notes, now, book.corrections) : null;
   const labels = (ids: readonly string[]) => ids.map((id) => object.anchors.find((anchor) => anchor.id === id)?.label ?? id);
 
   function clearDetails() {

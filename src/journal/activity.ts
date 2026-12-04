@@ -1,7 +1,7 @@
 import type { Workbook } from "./workbook.ts";
 import type { Observation } from "../assessment/evidence.ts";
 
-export type ActivityType = "photo" | "reading" | "note" | "dispatch" | "receive" | "round" | "care";
+export type ActivityType = "photo" | "reading" | "note" | "correction" | "dispatch" | "receive" | "round" | "care";
 export type Event = {
   key: string;
   id: string;
@@ -47,6 +47,26 @@ export function workbookActivity(book: Workbook, query: {
       object: objects.get(note.objectId)?.title ?? note.objectId,
       type: "note", title: "Condition explanation", detail: note.text,
     });
+  }
+  for (const correction of book.corrections ?? []) {
+    if (query.objectId && correction.objectId !== query.objectId) continue;
+    const objectTitle = objects.get(correction.objectId)?.title ?? correction.objectId;
+    const reading = book.readings.find((row) => row.id === correction.readingId);
+    const batch = correction.batch ? ` · ${correction.batch}` : "";
+    events.push({
+      key: "correction/" + correction.id, id: correction.id, at: correction.arrivedAt,
+      object: objectTitle, type: "correction",
+      title: `Correction for ${reading?.location ?? correction.readingId}`,
+      detail: `${correction.celsius} °C · ${correction.humidity}% RH · ${correction.status}${batch}`,
+    });
+    if (correction.decidedAt) {
+      events.push({
+        key: "correction-decision/" + correction.id, id: correction.id, at: correction.decidedAt,
+        object: objectTitle, type: "correction",
+        title: correction.status === "rejected" ? "Correction rejected" : "Correction adopted",
+        detail: `Reviewed by ${correction.decidedBy ?? "reviewer"} · ${correction.celsius} °C · ${correction.humidity}% RH`,
+      });
+    }
   }
   for (const transfer of book.transfers) {
     if (query.objectId && transfer.objectId !== query.objectId) continue;

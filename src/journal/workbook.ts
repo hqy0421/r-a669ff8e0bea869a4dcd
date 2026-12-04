@@ -10,6 +10,9 @@ import type { InspectionRound } from "../assessment/rounds.ts";
 import type { CareTask } from "../assessment/care-tasks.ts";
 import { applyCare } from "./care.ts";
 import type { CareCommand } from "./care.ts";
+import { applyCorrectionAction, isCorrectionCommand } from "./corrections.ts";
+import type { CorrectionCommand } from "./corrections.ts";
+import type { ReadingCorrection } from "../climate/corrections.ts";
 
 export type Workbook = {
   version: 1;
@@ -19,12 +22,14 @@ export type Workbook = {
   readings: Reading[];
   notes: Explanation[];
   transfers: Transfer[];
+  corrections?: ReadingCorrection[];
   rounds?: InspectionRound[];
   care?: CareTask[];
 };
 
 export type Command =
   | CareCommand
+  | CorrectionCommand
   | { kind: "observe"; value: Omit<Observation, "id"> }
   | { kind: "read"; value: Omit<Reading, "id"> }
   | { kind: "explain"; value: Omit<Explanation, "id"> }
@@ -35,6 +40,11 @@ export type Command =
   | { kind: "round-close"; value: { objectId: string; roundId: string; at: number; operator: string } };
 
 export function applyCommand(book: Workbook, command: Command): Workbook {
+  // Correction commands resolve their own reading references and accept the
+  // batch-arrival aliases used by the receiving desk.
+  if (isCorrectionCommand(command)) {
+    return applyCorrectionAction(book, command as { kind: string; value: unknown });
+  }
   const object = book.objects.find(item => item.id === command.value.objectId);
   if (!object) throw new Error("The selected object is unavailable.");
   const next = { ...book, nextId: book.nextId + 1 };
@@ -85,6 +95,7 @@ export function applyCommand(book: Workbook, command: Command): Workbook {
       return { ...next, transfers: book.transfers.map(item => item.id === transferId ? closed : item) };
     }
   }
+  throw new Error("Unsupported workbook command.");
 }
 
 export type Storage = {
@@ -100,9 +111,14 @@ export function decode(raw: string): Workbook {
       || candidate.nextId < 1 || !Array.isArray(candidate.objects) || candidate.objects.length === 0
       || !Array.isArray(candidate.observations) || !Array.isArray(candidate.readings)
       || !Array.isArray(candidate.notes) || !Array.isArray(candidate.transfers)
+      || (candidate.corrections !== undefined && !Array.isArray(candidate.corrections))
       || (candidate.rounds !== undefined && !Array.isArray(candidate.rounds))
       || (candidate.care !== undefined && !Array.isArray(candidate.care))) {
     throw new Error("The local workbook format is unavailable.");
+  }
+  // Accept the reference-era collection name as a read alias.
+  if (candidate.corrections === undefined && Array.isArray(candidate.readingCorrections)) {
+    candidate.corrections = candidate.readingCorrections;
   }
   return candidate as Workbook;
 }

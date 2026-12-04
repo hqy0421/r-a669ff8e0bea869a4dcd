@@ -8,9 +8,12 @@ import { Action, Entry, Panel, errorText, parseTime, timeLabel, ui } from "./des
 import { ComparisonView, EvidencePhoto } from "./Review.tsx";
 
 function Dossier({ transfer, object, book }: { transfer: Transfer; object: ObjectRecord; book: Workbook }) {
-  const result = inspectTransfer(transfer, object, book.observations, book.readings, book.notes, Date.now());
+  const result = inspectTransfer(transfer, object, book.observations, book.readings, book.notes, Date.now(), book.corrections);
   const [photoId, setPhotoId] = useState<string>();
   const photo = book.observations.find(item => item.id === photoId && item.objectId === object.id);
+  const originalById = new Map(book.readings.map((reading) => [reading.id, reading]));
+  const adoptedById = new Map((book.corrections ?? []).filter((c) => c.status === "approved").map((c) => [c.readingId, c]));
+  const flagsById = new Map(result.climate.flagged.map((entry) => [entry.reading.id, entry.flags]));
   return (
     <>
       {result.rows.map(row => (
@@ -29,11 +32,24 @@ function Dossier({ transfer, object, book }: { transfer: Transfer; object: Objec
       {photo && <Panel title="Checkpoint photograph"><EvidencePhoto observation={photo} /></Panel>}
       <Panel title="Conditions during transfer">
         <Text style={ui.body}>{result.climate.readings.length} readings · {result.climate.flagged.length} outside material limits</Text>
-        {result.climate.flagged.map(({ reading, flags }) => (
-          <Text key={reading.id} style={ui.error}>
-            {reading.location} · {timeLabel(reading.at)} · {reading.celsius} °C / {reading.humidity}% RH · {flags.join(", ")}
-          </Text>
-        ))}
+        {result.climate.readings.map((reading) => {
+          const flags = flagsById.get(reading.id) ?? [];
+          const adopted = adoptedById.get(reading.id);
+          const original = originalById.get(reading.id);
+          const corrected = Boolean(adopted && original
+            && (original.celsius !== reading.celsius || original.humidity !== reading.humidity));
+          return <View key={reading.id} style={ui.stack}>
+            <Text style={flags.length ? ui.error : ui.body}>
+              {reading.location} · {timeLabel(reading.at)} · {reading.celsius} °C / {reading.humidity}% RH
+              {flags.length ? ` · ${flags.join(", ")}` : " · within limits"}
+              {adopted ? " · effective" : ""}
+            </Text>
+            {corrected && adopted && original && <Text style={ui.muted}>
+              Original reading retained: {original.celsius} °C / {original.humidity}% RH · adopted {adopted.id}
+              {adopted.decidedBy ? ` by ${adopted.decidedBy}` : ""}
+            </Text>}
+          </View>;
+        })}
         {result.climate.notes.map(note => <Text key={note.id} style={ui.muted}>{timeLabel(note.at)} · {note.text}</Text>)}
       </Panel>
     </>

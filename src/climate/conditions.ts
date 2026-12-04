@@ -1,4 +1,6 @@
 import type { Material } from "../assessment/evidence.ts";
+import { effectiveReadings } from "./corrections.ts";
+import type { ReadingCorrection } from "./corrections.ts";
 
 export type Reading = {
   id: string;
@@ -38,10 +40,14 @@ export function validateReading(reading: Reading): void {
 export function conditionsBetween(
   material: Material, objectId: string, readings: readonly Reading[],
   notes: readonly Explanation[], start: number, end: number,
+  corrections?: readonly ReadingCorrection[],
 ) {
+  // Every windowed view resolves the same effective reading: the original
+  // sampling identity with the single adopted correction's values.
+  const resolved = effectiveReadings(readings, corrections);
   const inWindow = (item: { objectId: string; at: number }) =>
     item.objectId === objectId && item.at >= start && item.at <= end;
-  const selected = readings.filter(inWindow).sort((a, b) => a.at - b.at);
+  const selected = resolved.filter(inWindow).sort((a, b) => a.at - b.at);
   const flagged = selected.map(reading => ({ reading, flags: excursions(material, reading) }))
     .filter(item => item.flags.length > 0);
   return { readings: selected, flagged, notes: notes.filter(inWindow).sort((a, b) => a.at - b.at) };

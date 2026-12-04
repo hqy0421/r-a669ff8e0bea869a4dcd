@@ -3,6 +3,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Capture } from "./src/field/Capture.tsx";
 import { Conditions } from "./src/field/Conditions.tsx";
+import { Corrections } from "./src/field/Corrections.tsx";
 import { Review } from "./src/field/Review.tsx";
 import { Transfers } from "./src/field/Transfers.tsx";
 import { Action, colors, errorText, ui } from "./src/field/design.tsx";
@@ -20,8 +21,8 @@ import { JourneyView } from "./src/field/JourneyView.tsx";
 import { CareRegister } from "./src/field/CareRegister.tsx";
 import { ComparisonHistory } from "./src/field/ComparisonHistory.tsx";
 
-const tabs = ["Capture", "Reinspect", "Transfer", "Conditions", "Tools"] as const;
-const tools = ["Photo library", "Comparison history", "Environment", "Excursions", "Custody register", "Journey", "Activity", "Rounds", "Care actions"] as const;
+const tabs = ["Capture", "Reinspect", "Transfer", "Conditions", "Corrections", "Tools"] as const;
+const tools = ["Corrections", "Photo library", "Comparison history", "Environment", "Excursions", "Custody register", "Journey", "Activity", "Rounds", "Care actions"] as const;
 
 function FieldBook({ session }: { session: Session }) {
   const book = useSyncExternalStore(session.subscribe, session.snapshot);
@@ -48,10 +49,12 @@ function FieldBook({ session }: { session: Session }) {
         {tab === "Reinspect" && <Review object={object} book={book} />}
         {tab === "Transfer" && <Transfers object={object} book={book} session={session} />}
         {tab === "Conditions" && <Conditions object={object} book={book} session={session} />}
+        {tab === "Corrections" && <Corrections object={object} book={book} session={session} />}
         {tab === "Tools" && <View style={ui.stack}>
           <View style={ui.row} accessibilityLabel="Workbook tools">
             {tools.map((item) => <Action key={item} text={item} selected={item === tool} onPress={() => setTool(item)} />)}
           </View>
+          {tool === "Corrections" && <Corrections object={object} book={book} session={session} />}
           {tool === "Photo library" && <PlateLibrary object={object} book={book} />}
           {tool === "Comparison history" && <ComparisonHistory object={object} book={book} />}
           {tool === "Environment" && <ClimateStudy object={object} book={book} />}

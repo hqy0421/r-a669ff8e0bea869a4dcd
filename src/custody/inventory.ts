@@ -2,6 +2,7 @@ import { inspectTransfer } from "./transfer.ts";
 import type { Transfer } from "./transfer.ts";
 import type { ObjectRecord, Observation } from "../assessment/evidence.ts";
 import type { Explanation, Reading } from "../climate/conditions.ts";
+import type { ReadingCorrection } from "../climate/corrections.ts";
 
 type TransferInput = {
   object: ObjectRecord;
@@ -10,6 +11,7 @@ type TransferInput = {
   readings: readonly Reading[];
   notes: readonly Explanation[];
   now: number;
+  corrections?: readonly ReadingCorrection[];
 };
 
 export type TransferRow = {
@@ -31,7 +33,7 @@ type Filter = { state?: TransferRow["state"]; text?: string; attentionOnly?: boo
 
 function oneRow(input: TransferInput, transfer: Transfer): TransferRow {
   const interpretation = inspectTransfer(transfer, input.object, input.observations, input.readings,
-    input.notes, Math.max(input.now, transfer.out.at));
+    input.notes, Math.max(input.now, transfer.out.at), input.corrections);
   const end = transfer.in?.at ?? Math.max(input.now, transfer.out.at);
   const rows = interpretation.rows;
   const missingAnchors = rows.filter((row) => !row.departureId || Boolean(transfer.in && !row.arrivalId))

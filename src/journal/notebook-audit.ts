@@ -1,5 +1,6 @@
 import { validateObservation } from "../assessment/evidence.ts";
 import { validateReading } from "../climate/conditions.ts";
+import { isApprovedCorrectionStatus, normalizeCorrectionStatus } from "../climate/corrections.ts";
 import type { Workbook } from "./workbook.ts";
 
 export type IntegrityEntry = {
@@ -48,6 +49,39 @@ export function workbookAudit(book: Workbook, objectId?: string) {
       validateReading(row);
     } catch (error) {
       add("reading", row.id, row.objectId, error instanceof Error ? error.message : "Reading is incomplete");
+    }
+  }
+  for (const correction of book.corrections ?? []) {
+    if (!shouldCheck(correction.objectId)) continue;
+    identity(correction.id, correction.objectId);
+    if (!catalogue.has(correction.objectId)) {
+      add("correction", correction.id, correction.objectId, "The correction has no catalogue object");
+      continue;
+    }
+    const source = book.readings.find((row) => row.id === correction.readingId);
+    if (!source || source.objectId !== correction.objectId) {
+      add("correction-reference", correction.id, correction.objectId,
+        `Cannot match the correction to original reading ${correction.readingId}`);
+    }
+    try {
+      validateReading({
+        id: correction.id, objectId: correction.objectId,
+        at: Number.isFinite(correction.arrivedAt) ? correction.arrivedAt : source?.at ?? 0,
+        celsius: correction.celsius, humidity: correction.humidity,
+        location: source?.location ?? correction.location ?? "Correction",
+      });
+    } catch (error) {
+      add("correction", correction.id, correction.objectId,
+        error instanceof Error ? error.message : "Correction values are incomplete");
+    }
+    if (!["pending", "approved", "rejected", "superseded"].includes(normalizeCorrectionStatus(correction.status))) {
+      add("correction-status", correction.id, correction.objectId, "The correction has an unknown review status");
+    }
+    if (!Number.isFinite(correction.arrivedAt)) {
+      add("correction-date", correction.id, correction.objectId, "The correction batch arrival time is invalid");
+    }
+    if (isApprovedCorrectionStatus(correction.status) && !Number.isFinite(correction.decidedAt)) {
+      add("correction-decision", correction.id, correction.objectId, "An adopted correction lacks its approval time");
     }
   }
   for (const note of book.notes) {
